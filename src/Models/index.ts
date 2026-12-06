@@ -1010,6 +1010,7 @@ const feeSchema = new Schema({
     type: Number,
     required: true,
   },
+  academicYear: { type: String, trim: true, default: "" },
   amount: {
     type: Number,
     required: [true, "Fee amount is required"],

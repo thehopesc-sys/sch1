@@ -31,7 +31,7 @@ import { syncFeeIncome } from "@/lib/finance";
 const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** The slice of a student document this helper needs. */
-type StudentLike = { _id: unknown; fullName: string; class: string; section: string };
+type StudentLike = { _id: unknown; fullName: string; class: string; section: string; academicYear?: string };
 
 /**
  * Creates paid fee rows for every past month of the student's one-year window
@@ -77,6 +77,7 @@ export async function backfillPaidPastMonths(
           student: student._id,
           month: entry.month,
           year: entry.year,
+          academicYear: student.academicYear ?? "",
           amount,
           paidAmount: amount,
           status: "paid",
