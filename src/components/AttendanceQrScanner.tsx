@@ -144,8 +144,17 @@ export default function AttendanceQrScanner() {
         unavailableError.name = "MediaDevicesUnavailable";
         throw unavailableError;
       }
+      const cameras = await Html5Qrcode.getCameras();
+      const camera = cameras.find((device) => /back|rear|environment|world/i.test(device.label)) ?? cameras[0];
+      if (!camera) {
+        const noCameraError = new Error("No camera was found.");
+        noCameraError.name = "NoCameraAvailable";
+        throw noCameraError;
+      }
+
       scanner = new Html5Qrcode("attendance-qr-reader", {
         formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+        useBarCodeDetectorIfSupported: false,
         verbose: false,
       });
       scannerRef.current = scanner;
@@ -157,20 +166,7 @@ export default function AttendanceQrScanner() {
         },
       };
       const onScan = (decodedText: string) => void submitToken(decodedText, false, false);
-      try {
-        await scanner.start({ facingMode: "environment" }, config, onScan, () => undefined);
-      } catch (preferredCameraError) {
-        const permissionError = ["NotAllowedError", "PermissionDeniedError", "SecurityError"].includes(cameraErrorName(preferredCameraError));
-        if (permissionError) throw preferredCameraError;
-        const cameras = await Html5Qrcode.getCameras();
-        const camera = cameras.find((device) => /back|rear|environment|world/i.test(device.label)) ?? cameras[0];
-        if (!camera) {
-          const noCameraError = new Error("No camera was found.");
-          noCameraError.name = "NoCameraAvailable";
-          throw noCameraError;
-        }
-        await scanner.start(camera.id, config, onScan, () => undefined);
-      }
+      await scanner.start(camera.id, config, onScan, () => undefined);
       setCameraActive(true);
       setMessage("Camera is ready. Hold the student QR code inside the frame.");
     } catch (cameraError) {
@@ -248,7 +244,7 @@ export default function AttendanceQrScanner() {
             : <button type="button" disabled={cameraStarting} onClick={() => void startCamera()} className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-wait disabled:opacity-60">{cameraStarting ? "Starting camera…" : "Start camera"}</button>}
         </div>
         <div id="attendance-qr-reader" className="mt-4 min-h-64 overflow-hidden rounded-xl border border-dashed border-slate-300 bg-slate-50" />
-        <p className="mt-3 text-xs leading-5 text-slate-500">On a phone, the rear camera is preferred. On a laptop, the built-in webcam is tried automatically. Camera access needs HTTPS (or localhost) and browser permission.</p>
+        <p className="mt-3 text-xs leading-5 text-slate-500">Choose Start camera to request browser permission. The rear camera is preferred when available. Camera access requires HTTPS (or localhost); hold the student QR code steady inside the frame in good light.</p>
         <form onSubmit={submitUsbScan} className="mt-4 flex flex-col gap-2 sm:flex-row">
           <label className="sr-only" htmlFor="attendance-qr-token">USB QR reader input</label>
           <input
