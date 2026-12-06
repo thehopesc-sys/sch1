@@ -206,9 +206,14 @@ export default function AttendanceQrScanner() {
     async function finalizeAttendance() {
       try {
         const response = await fetch("/api/attendance/finalize", { method: "POST" });
-        const result = await response.json() as { error?: string; markedAbsent?: number; skipped?: string | null };
+        const result = await response.json() as { error?: string; markedAbsent?: number; markedHoliday?: number; skipped?: string | null };
         if (!response.ok) throw new Error(result.error ?? "Unable to finalize attendance");
-        if (active && result.markedAbsent) setMessage(`${result.markedAbsent} student${result.markedAbsent === 1 ? "" : "s"} marked absent after the cutoff.`);
+        if (active && (result.markedAbsent || result.markedHoliday)) {
+          const updates = [];
+          if (result.markedAbsent) updates.push(`${result.markedAbsent} student${result.markedAbsent === 1 ? "" : "s"} marked absent after the cutoff`);
+          if (result.markedHoliday) updates.push(`${result.markedHoliday} student${result.markedHoliday === 1 ? "" : "s"} marked holiday for the weekend`);
+          setMessage(`${updates.join(". ")}.`);
+        }
       } catch (finalizeError) {
         console.error("Attendance finalization error:", finalizeError);
         if (active) setError(finalizeError instanceof Error ? finalizeError.message : "Unable to finalize attendance");
@@ -283,7 +288,7 @@ export default function AttendanceQrScanner() {
         ) : (
           <p className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-500">A student’s name and attendance result will appear here after scanning.</p>
         )}
-        <p className="mt-5 text-xs leading-5 text-slate-400">Keep this page open at the school entrance. It checks the absence cutoff once per minute and marks students without a scan as absent on scheduled school days.</p>
+        <p className="mt-5 text-xs leading-5 text-slate-400">Keep this page open at the school entrance. It checks the absence cutoff once per minute, marks students without a scan absent on scheduled school days, and marks non-scheduled Saturdays and Sundays as holidays.</p>
       </section>
     </div>
   );

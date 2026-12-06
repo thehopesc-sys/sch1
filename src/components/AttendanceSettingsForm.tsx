@@ -89,7 +89,7 @@ export default function AttendanceSettingsForm() {
     <form onSubmit={save} className="mt-6 space-y-5">
       <section className="rounded-2xl bg-white p-5 shadow-sm sm:p-6">
         <h2 className="font-semibold">Attendance schedule</h2>
-        <p className="mt-1 text-sm text-slate-500">Scans before the late time are present; scans at or after it are late. Students without a scan are marked absent at the cutoff.</p>
+        <p className="mt-1 text-sm text-slate-500">Scans before the late time are present; scans at or after it are late. Students without a scan are marked absent at the cutoff. Saturdays and Sundays not selected as school days are automatically marked as holidays.</p>
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
           <label className="text-sm font-medium">School timezone<input required value={settings.schoolTimezone} onChange={(event) => update("schoolTimezone", event.target.value)} placeholder="Asia/Karachi" className={inputClass} /></label>
           <label className="text-sm font-medium">School start time<input required type="time" value={settings.attendanceStartTime} onChange={(event) => update("attendanceStartTime", event.target.value)} className={inputClass} /></label>

@@ -52,8 +52,12 @@ export async function markScheduledAbsences(options: {
   markedBy: string;
 }) {
   const localTime = getSchoolLocalTime(options.now, options.timeZone);
-  if (!options.attendanceDays.includes(localTime.weekday)) return { date: localTime.date, markedAbsent: 0, skipped: "not a scheduled school day" };
-  if (localTime.minute < attendanceClock(options.absentAfter)) return { date: localTime.date, markedAbsent: 0, skipped: "absence cutoff has not passed" };
+  const isScheduledDay = options.attendanceDays.includes(localTime.weekday);
+  const markAsHoliday = !isScheduledDay && ["saturday", "sunday"].includes(localTime.weekday);
+  if (!isScheduledDay && !markAsHoliday) return { date: localTime.date, markedAbsent: 0, markedHoliday: 0, skipped: "not a scheduled school day" };
+  if (!markAsHoliday && localTime.minute < attendanceClock(options.absentAfter)) {
+    return { date: localTime.date, markedAbsent: 0, markedHoliday: 0, skipped: "absence cutoff has not passed" };
+  }
 
   const attendanceDate = new Date(`${localTime.date}T00:00:00.000Z`);
   const sections = await ClassSection.find({
@@ -62,6 +66,7 @@ export async function markScheduledAbsences(options: {
     endDate: { $gte: localTime.date },
   }).select("className sectionName academicYear").lean();
   let markedAbsent = 0;
+  let markedHoliday = 0;
 
   for (const section of sections) {
     const students = await Student.find({
@@ -87,7 +92,7 @@ export async function markScheduledAbsences(options: {
               classSection,
               academicYear: section.academicYear,
               date: attendanceDate,
-              status: "absent",
+              status: markAsHoliday ? "holiday" : "absent",
               markedBy: options.markedBy,
               markedAt: options.now,
             },
@@ -95,9 +100,10 @@ export async function markScheduledAbsences(options: {
           upsert: true,
         },
       })), { ordered: false });
-      markedAbsent += result.upsertedCount;
+      if (markAsHoliday) markedHoliday += result.upsertedCount;
+      else markedAbsent += result.upsertedCount;
     }
   }
 
-  return { date: localTime.date, markedAbsent, skipped: null };
+  return { date: localTime.date, markedAbsent, markedHoliday, skipped: null };
 }
