@@ -257,10 +257,78 @@ export async function POST(request: Request) {
     await connectToDatabase();
     const month = String(body.month ?? ""); const year = Number(body.year); const studentId = String(body.studentId ?? ""); const action = String(body.action ?? "generate");
     const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-    if (!months.includes(month) || !Number.isInteger(year)) return NextResponse.json({ error: "Month and year are required" }, { status: 400 });
+    if (action !== "student-paid-all" && (!months.includes(month) || !Number.isInteger(year))) return NextResponse.json({ error: "Month and year are required" }, { status: 400 });
     if (!mongoose.isValidObjectId(session.user.school)) return NextResponse.json({ error: "School configuration is missing for this account" }, { status: 400 });
     const school = await SchoolConfiguration.findById(session.user.school).lean();
     const schoolId = String(session.user.school);
+
+    if (action === "student-paid-all") {
+      if (!studentId || !mongoose.isValidObjectId(studentId)) return NextResponse.json({ error: "A valid student is required" }, { status: 400 });
+      const student = await Student.findById(studentId).lean();
+      if (!student) return NextResponse.json({ error: "Student not found" }, { status: 404 });
+
+      const classSection = await ClassSection.findOne({
+        className: { $regex: `^${escapeRegex(String(student.class))}$`, $options: "i" },
+        sectionName: { $regex: `^${escapeRegex(String(student.section))}$`, $options: "i" },
+      }).select("fee academicYear startDate endDate").lean();
+      if (!classSection?.startDate || !classSection.endDate) {
+        return NextResponse.json({ error: "The student's class does not have an active fee session" }, { status: 400 });
+      }
+
+      const sessionStart = new Date(`${classSection.startDate}T00:00:00`);
+      const sessionEnd = new Date(`${classSection.endDate}T23:59:59`);
+      if (!Number.isFinite(sessionStart.getTime()) || !Number.isFinite(sessionEnd.getTime())) {
+        return NextResponse.json({ error: "The student's class session dates are invalid" }, { status: 400 });
+      }
+      const through = new Date(Math.min(Date.now(), sessionEnd.getTime()));
+      const feeMonths: { month: string; year: number; key: string }[] = [];
+      for (let cursor = new Date(sessionStart.getFullYear(), sessionStart.getMonth(), 1); cursor <= through; cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1)) {
+        const monthName = monthNames[cursor.getMonth()];
+        feeMonths.push({ month: monthName, year: cursor.getFullYear(), key: `${monthName}-${cursor.getFullYear()}` });
+      }
+
+      const academicYear = String(classSection.academicYear || student.academicYear || "");
+      const existingFees = await Fee.find({ student: student._id, academicYear })
+        .select("month year amount baseAmount discountAmount discountReason paidAmount status")
+        .lean();
+      const existingByMonth = new Map(existingFees.map((fee) => [`${fee.month}-${fee.year}`, fee]));
+      const classFee = Number(classSection.fee ?? 0);
+      const schoolFee = Number(school?.monthlyFee ?? 0);
+      const configuredFee = classFee > 0 ? classFee : schoolFee;
+      const markedBy = session.user.id;
+      let updated = 0;
+
+      for (const entry of feeMonths) {
+        const current = existingByMonth.get(entry.key);
+        const storedAmount = Number(current?.amount ?? 0);
+        const amount = storedAmount > 0 ? storedAmount : configuredFee;
+        const alreadyPaid = feePaidAmount(current);
+        if (amount <= 0 || feeRemaining(amount, alreadyPaid) <= 0.001) continue;
+
+        const fee = await Fee.findOneAndUpdate(
+          { student: student._id, month: entry.month, year: entry.year, academicYear },
+          {
+            $set: {
+              amount,
+              academicYear,
+              baseAmount: Number(current?.baseAmount ?? amount),
+              discountAmount: Number(current?.discountAmount ?? 0),
+              discountReason: String(current?.discountReason ?? ""),
+              paidAmount: amount,
+              status: "paid",
+              paidDate: new Date(),
+              markedBy,
+            },
+            $setOnInsert: { student: student._id, month: entry.month, year: entry.year, academicYear },
+          },
+          { upsert: true, new: true, setDefaultsOnInsert: true },
+        );
+        await syncFeeIncome(fee, student, schoolId, markedBy);
+        updated += 1;
+      }
+
+      return NextResponse.json({ success: true, updated, total: feeMonths.length });
+    }
 
     // ------------------------------------------------------------------
     // "Mark all paid": settles every student the current filters point at,

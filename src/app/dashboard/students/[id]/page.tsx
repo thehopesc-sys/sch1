@@ -6,6 +6,7 @@ import { Attendance, ClassSection, Fee, SchoolConfiguration, Student } from "@/M
 import { feePaidAmount, feeRemaining, feeStatusOf } from "@/lib/fees";
 import { monthNames } from "@/lib/retention";
 import FeeActions from "@/components/FeeActions";
+import StudentFeesBulkAction from "@/components/StudentFeesBulkAction";
 import { formatMoney } from "@/components/charts/palette";
 import { voucherRecipient } from "@/lib/voucher";
 import AttendanceHistory from "@/components/AttendanceHistory";
@@ -82,6 +83,7 @@ export default async function AdminStudentProfile({ params, searchParams }: { pa
   });
   const paidMonths = feeRows.filter((row) => row.status === "paid").length;
   const balanceDue = feeRows.reduce((sum, row) => sum + row.remaining, 0);
+  const outstandingMonths = feeRows.filter((row) => row.remaining > 0).length;
   // The receipt the WhatsApp button words and addresses after each payment.
   const receipt = {
     schoolName: school?.schoolName ?? "",
@@ -123,13 +125,16 @@ export default async function AdminStudentProfile({ params, searchParams }: { pa
                 Mark a month paid, record a part payment, or reverse it. The student sees this in the portal at once.
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <p className="text-sm font-semibold text-emerald-700">
-                {paidMonths} of {feeRows.length} months paid
-              </p>
-              <p className={`text-sm font-semibold ${balanceDue > 0 ? "text-rose-600" : "text-slate-500"}`}>
-                {balanceDue > 0 ? `${formatMoney(balanceDue)} due` : "Nothing due"}
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <p className="text-sm font-semibold text-emerald-700">
+                  {paidMonths} of {feeRows.length} months paid
+                </p>
+                <p className={`text-sm font-semibold ${balanceDue > 0 ? "text-rose-600" : "text-slate-500"}`}>
+                  {balanceDue > 0 ? `${formatMoney(balanceDue)} due` : "Nothing due"}
+                </p>
+              </div>
+              <StudentFeesBulkAction studentId={studentId} outstandingMonths={outstandingMonths} outstandingAmount={balanceDue} />
             </div>
           </div>
           <div className="overflow-x-auto">
