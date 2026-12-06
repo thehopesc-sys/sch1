@@ -9,6 +9,8 @@ type ScanResult = {
   duplicate?: boolean;
   status?: "present" | "late" | "absent" | "leave" | "holiday";
   checkInAt?: string;
+  schoolTime?: string;
+  schoolTimezone?: string;
   student?: { name: string; classSection: string; rollNumber: string };
 };
 
@@ -31,6 +33,7 @@ export default function AttendanceQrScanner() {
   const tokenInputRef = useRef<HTMLInputElement>(null);
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraStarting, setCameraStarting] = useState(false);
+  const [processing, setProcessing] = useState(false);
   const [tokenInput, setTokenInput] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -48,9 +51,10 @@ export default function AttendanceQrScanner() {
       return;
     }
     processingRef.current = true;
+    setProcessing(true);
     setTokenInput("");
     setError("");
-    setMessage("");
+    setMessage("Checking the QR code and marking attendance…");
     try {
       const response = await fetch("/api/attendance/scan", {
         method: "POST",
@@ -60,15 +64,25 @@ export default function AttendanceQrScanner() {
       const result = await response.json() as ScanResult;
       if (!response.ok) {
         setLastResult(null);
+        setMessage("");
         setError(result.error ?? "Unable to record attendance");
         return;
       }
       setLastResult(result);
-      setMessage(result.duplicate ? "This student has already been scanned today." : "Attendance recorded.");
+      const statusText = result.status ?? "recorded";
+      if (result.duplicate) {
+        setMessage(`Already recorded today as ${statusText}${result.student?.name ? ` for ${result.student.name}` : ""}.`);
+      } else if (result.status === "absent") {
+        setMessage(`Marked absent${result.student?.name ? ` for ${result.student.name}` : ""} because the absence cutoff has passed.`);
+      } else {
+        setMessage(`Marked ${statusText}${result.student?.name ? ` for ${result.student.name}` : ""}.`);
+      }
     } catch {
+      setMessage("");
       setError("Unable to connect to the attendance server");
     } finally {
       processingRef.current = false;
+      setProcessing(false);
       if (focusInput) tokenInputRef.current?.focus();
       const nextScan = scanQueueRef.current.shift();
       if (nextScan) void submitToken(nextScan.token, true, nextScan.focusInput);
@@ -266,12 +280,12 @@ export default function AttendanceQrScanner() {
           />
           <div className="flex gap-2">
             <button type="button" onClick={() => tokenInputRef.current?.focus()} className="flex-1 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700">Focus USB reader</button>
-            <button type="submit" disabled={!tokenInput.trim()} className="flex-1 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">Record manually</button>
+            <button type="submit" disabled={!tokenInput.trim() || processing} className="flex-1 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{processing ? "Marking…" : "Record manually"}</button>
           </div>
         </form>
         <p className="mt-2 text-xs text-slate-400">A USB QR scanner that works like a keyboard types into the focused box and usually sends Enter. Click “Focus USB reader” first; no special driver or camera permission is needed.</p>
         {error && <p role="alert" className="mt-4 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
-        {message && <p role="status" className="mt-4 rounded-xl bg-blue-50 px-4 py-3 text-sm text-blue-700">{message}</p>}
+        {message && <p role="status" aria-live="polite" className={`mt-4 rounded-xl px-4 py-3 text-sm ${processing || !lastResult ? "bg-blue-50 text-blue-700" : lastResult.status === "absent" ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700"}`}>{processing && <span className="mr-2 inline-block h-3 w-3 animate-spin rounded-full border-2 border-current border-r-transparent align-[-2px]" />}{message}</p>}
       </section>
 
       <section className="rounded-2xl bg-white p-4 shadow-sm sm:p-6">
@@ -281,9 +295,9 @@ export default function AttendanceQrScanner() {
             <p className="text-lg font-bold text-slate-900">{lastResult.student.name}</p>
             <p className="mt-1 text-sm text-slate-500">{lastResult.student.classSection} · Roll {lastResult.student.rollNumber}</p>
             <span className={`mt-4 inline-flex rounded-full px-3 py-1 text-sm font-semibold capitalize ${statusStyles[lastResult.status ?? ""] ?? "bg-slate-100 text-slate-700"}`}>
-              {lastResult.status ?? "recorded"}
+              {lastResult.status === "absent" ? "absent · after cutoff" : lastResult.status ?? "recorded"}
             </span>
-            {lastResult.checkInAt && <p className="mt-3 text-sm text-slate-500">Scanned at {new Date(lastResult.checkInAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>}
+            {lastResult.checkInAt && <p className="mt-3 text-sm text-slate-500">Scanned at {lastResult.schoolTime ?? new Date(lastResult.checkInAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}{lastResult.schoolTimezone ? ` (${lastResult.schoolTimezone})` : ""}</p>}
           </div>
         ) : (
           <p className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-500">A student’s name and attendance result will appear here after scanning.</p>

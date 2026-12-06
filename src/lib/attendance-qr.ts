@@ -32,14 +32,18 @@ export function getSchoolLocalTime(now: Date, timeZone: string) {
   }).formatToParts(now);
   const value = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
   const weekday = value("weekday").toLowerCase();
+  const hour = value("hour");
+  const minute = value("minute");
   return {
     date: `${value("year")}-${value("month")}-${value("day")}`,
-    minute: Number(value("hour")) * 60 + Number(value("minute")),
+    minute: Number(hour) * 60 + Number(minute),
+    time: `${hour}:${minute}`,
     weekday: WEEKDAYS.includes(weekday as (typeof WEEKDAYS)[number]) ? weekday : "",
   };
 }
 
-export function statusForAttendanceScan(minute: number, lateAfter: string) {
+export function statusForAttendanceScan(minute: number, lateAfter: string, absentAfter: string) {
+  if (minute >= attendanceClock(absentAfter)) return "absent" as const;
   if (minute >= attendanceClock(lateAfter)) return "late" as const;
   return "present" as const;
 }

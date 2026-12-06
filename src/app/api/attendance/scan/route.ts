@@ -48,14 +48,17 @@ export async function POST(request: Request) {
 
     const attendanceDate = new Date(`${localTime.date}T00:00:00.000Z`);
     const academicYear = section.academicYear || student.academicYear || "";
-    const status = statusForAttendanceScan(localTime.minute, lateAfter);
+    const status = statusForAttendanceScan(localTime.minute, lateAfter, absentAfter);
     const existing = await Attendance.findOne({ student: student._id, academicYear, date: attendanceDate });
     if (existing?.checkInAt) {
+      const checkInLocalTime = getSchoolLocalTime(existing.checkInAt, timeZone);
       return NextResponse.json({
         success: true,
         duplicate: true,
         status: existing.status,
         checkInAt: existing.checkInAt,
+        schoolTime: checkInLocalTime.time,
+        schoolTimezone: timeZone,
         student: { name: student.fullName, classSection: `${student.class}-${student.section}`, rollNumber: student.rollNumber },
       });
     }
@@ -64,6 +67,7 @@ export async function POST(request: Request) {
         success: true,
         duplicate: true,
         status: existing.status,
+        schoolTimezone: timeZone,
         student: { name: student.fullName, classSection: `${student.class}-${student.section}`, rollNumber: student.rollNumber },
       });
     }
@@ -93,6 +97,8 @@ export async function POST(request: Request) {
       duplicate: false,
       status,
       checkInAt: now,
+      schoolTime: localTime.time,
+      schoolTimezone: timeZone,
       student: { name: student.fullName, classSection: `${student.class}-${student.section}`, rollNumber: student.rollNumber },
     });
   } catch (error) {
